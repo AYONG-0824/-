@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>抖音电商实时促销大屏 (1920x1080)</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        /* --- 核心：重置与背景 --- */
+        :root {
+            --bg-gradient: linear-gradient(135deg, #2e0e52 0%, #5b247a 100%);
+            --card-bg: rgba(255, 255, 255, 0.96);
+            --text-primary: #333;
+            --text-secondary: #666;
+            --accent-color: #7c4dff;
+            --accent-gradient: linear-gradient(90deg, #7c4dff, #ff4081);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: #1a0b2e; /* 缩放时的背景底色 */
+            overflow: hidden; /* 禁止滚动条 */
+            font-family: 'Helvetica Neue', Arial, "Microsoft YaHei", sans-serif;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* --- 核心：1920x1080 缩放容器 --- */
+        #screen-container {
+            width: 1920px;
+            height: 1080px;
+            background: var(--bg-gradient);
+            display: flex;
+            flex-direction: column;
+            padding: 20px 30px;
+            transform-origin: left top; /* 从左上角开始缩放 */
+            position: absolute;
+            left: 0;
+            top: 0;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        }
+
+        /* --- 顶部 Header (80px 高) --- */
+        header {
+            height: 80px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #fff;
+            margin-bottom: 20px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        .header-left { font-size: 18px; opacity: 0.8; display: flex; align-items: center; gap: 10px; }
+        .header-center { 
+            font-size: 36px; font-weight: bold; letter-spacing: 2px; 
+            text-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            display: flex; align-items: center; gap: 15px;
+        }
+        .header-right { font-size: 24px; font-family: monospace; font-weight: bold; }
+
+        /* --- 主布局 Grid --- */
+        .main-grid {
+            display: grid;
+            grid-template-columns: 460px 1fr 460px; /* 左右固定宽度，中间自适应 */
+            grid-template-rows: 1fr; /* 只有一行，内部再分 */
+            gap: 25px;
+            height: calc(100% - 100px); /* 减去 header 和 padding */
+        }
+
+        .col-side { display: flex; flex-direction: column; gap: 25px; }
+        .col-center { display: flex; flex-direction: column; gap: 25px; }
+
+        /* --- 卡片样式 --- */
+        .card {
+            background: var(--card-bg);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.3s;
+        }
+        .card-flex-1 { flex: 1; min-height: 0; } /* 均分高度 */
+        .card-flex-2 { flex: 2; min-height: 0; } 
+        
+        .card-title {
+            font-size: 20px;
+            font-weight: bold;
+            color: var(--text-primary);
+            border-left: 6px solid var(--accent-color);
+            padding-left: 15px;
+            margin-bottom: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            height: 30px;
+        }
+
+        /* Tab 按钮 */
+        .tab-group { background: #eee; border-radius: 20px; padding: 3px; display: flex; }
+        .tab-btn {
+            padding: 5px 15px; border: none; background: none; border-radius: 15px;
+            cursor: pointer; font-weight: bold; font-size: 14px; color: #666;
+            transition: 0.3s;
+        }
+        .tab-btn.active { background: var(--accent-color); color: #fff; }
+
+        /* --- 中间：GMV 数字区域 --- */
+        .gmv-section {
+            background: rgba(255,255,255,0.95);
+            border-radius: 20px;
+            padding: 30px;
+            text-align: center;
+            flex: 0 0 auto; /* 不伸缩 */
+            box-shadow: 0 10px 30px rgba(124, 77, 255, 0.2);
+        }
+        .gmv-title { font-size: 22px; color: #666; margin-bottom: 10px; letter-spacing: 1px; }
+        .gmv-number {
+            font-size: 96px; line-height: 1; font-weight: 900; color: #333;
+            font-family: 'Impact', sans-serif;
+            background: -webkit-linear-gradient(#333, #555);
+            -webkit-background-clip: text;
+            margin: 10px 0 20px 0;
+            display: inline-block;
+            position: relative;
+        }
+        .gmv-sub { font-size: 20px; color: #888; }
+        .gmv-sub b { color: var(--accent-color); font-size: 24px; margin: 0 5px; }
+
+        /* 核心指标 Grid */
+        .metrics-container {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            margin-top: 30px;
+        }
+        .metric-item {
+            background: #f4f5f7; border-radius: 12px; padding: 15px;
+            text-align: center; border: 1px solid #e0e0e0;
+            transition: 0.3s;
+        }
+        .metric-item:hover { transform: translateY(-5px); border-color: var(--accent-color); background: #fff; box-shadow: 0 5px 15px rgba(0,0,0,0.05); }
+        .m-label { font-size: 14px; color: #888; margin-bottom: 5px; }
+        .m-value { font-size: 24px; font-weight: bold; color: #333; }
+
+        /* 进度条 */
+        .progress-box { margin: 20px 40px; }
+        .bar-bg { height: 16px; background: #e0e0e0; border-radius: 8px; overflow: hidden; }
+        .bar-fill { height: 100%; width: 0%; background: var(--accent-gradient); border-radius: 8px; transition: width 1s cubic-bezier(0.4, 0, 0.2, 1); }
+        .bar-text { display: flex; justify-content: space-between; margin-top: 8px; font-size: 16px; color: #666; }
+
+        /* 排行榜 */
+        .rank-list { flex: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: space-around; }
+        .rank-row {
+            display: flex; align-items: center; padding: 12px 10px;
+            border-bottom: 1px dashed #eee; font-size: 18px;
+            animation: slideIn 0.5s ease forwards; opacity: 0;
+        }
+        .r-idx {
+            width: 32px; height: 32px; border-radius: 8px; background: #ccc; color: #fff;
+            text-align: center; line-height: 32px; margin-right: 15px; font-weight: bold; font-size: 16px;
+        }
+        .rank-row:nth-child(1) .r-idx { background: #ff4081; }
+        .rank-row:nth-child(2) .r-idx { background: #ff80ab; }
+        .rank-row:nth-child(3) .r-idx { background: #ffab40; }
+        .r-name { flex: 1; color: #333; }
+        .r-val { font-weight: bold; color: var(--accent-color); font-family: monospace; font-size: 20px; }
+
+        /* ECharts */
+        .chart-box { width: 100%; height: 100%; flex: 1; min-height: 0; }
+        .chart-legend { position: absolute; right: 20px; top: 60px; font-size: 14px; color: #666; text-align: right; line-height: 1.8; }
+
+        /* 动画 */
+        @keyframes slideIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+        .pulse-anim { animation: pulse 0.2s ease-in-out; }
+
+    </style>
+</head>
+<body>
+
+    <!-- 核心容器：严格 1920x1080 -->
+    <div id="screen-container">
+        <header>
+            <div class="header-left">
+                <span style="color:#00eaff">●</span> 数据实时更新 (3s)
+            </div>
+            <div class="header-center">
+                <img src="https://lf1-cdn-tos.bytescm.com/obj/static/ies/bytedance_official_cn/images/logo_icon_dark.png" style="height:40px; filter: invert(1);">
+                抖音电商实时促销大屏
+            </div>
+            <div class="header-right" id="clock"></div>
+        </header>
+
+        <div class="main-grid">
+            <!-- 左列 -->
+            <div class="col-side">
+                <div class="card card-flex-1">
+                    <div class="card-title">用户画像分布 / User Portrait</div>
+                    <div id="c-radar" class="chart-box"></div>
+                    <div class="chart-legend">
+                        <div>♂ 男性: <b id="txt-male" style="color:#7c4dff">39.1%</b></div>
+                        <div>♀ 女性: <b id="txt-female" style="color:#ff4081">50.3%</b></div>
+                    </div>
+                </div>
+                <div class="card card-flex-1">
+                    <div class="card-title">热门类目销售 / Categories</div>
+                    <div id="c-bar" class="chart-box"></div>
+                </div>
+                <div class="card card-flex-1">
+                    <div class="card-title">顾客评价反馈 / Feedback</div>
+                    <div id="c-gauge" class="chart-box"></div>
+                </div>
+            </div>
+
+            <!-- 中列 -->
+            <div class="col-center">
+                <div class="gmv-section">
+                    <div class="gmv-title">🚀 实时销售额 (GMV)</div>
+                    <div class="gmv-number" id="gmv-num">3,710,466,031</div>
+                    <div class="gmv-sub">累计支付 GMV <b id="gmv-total">63,710,534,507</b> 元</div>
+                    
+                    <div class="progress-box">
+                        <div class="bar-bg"><div class="bar-fill" id="prog-fill" style="width: 79%"></div></div>
+                        <div class="bar-text"><span>年度目标完成度</span> <span id="prog-txt" style="color:#ff4081; font-weight:bold">79.32%</span></div>
+                    </div>
+
+                    <div class="metrics-container">
+                        <div class="metric-item"><div class="m-label">成交核销 GMV</div><div class="m-value" id="m1">28,768</div></div>
+                        <div class="metric-item"><div class="m-label">支付订单数</div><div class="m-value" id="m2">20,408</div></div>
+                        <div class="metric-item"><div class="m-label">补贴金额</div><div class="m-value" id="m3">871,081</div></div>
+                        <div class="metric-item"><div class="m-label">领券数</div><div class="m-value" id="m4">9,234</div></div>
+                        <div class="metric-item"><div class="m-label">GMV 渗透率</div><div class="m-value" id="m5">89.9%</div></div>
+                        <div class="metric-item"><div class="m-label">商家动销率</div><div class="m-value" id="m6">67.2%</div></div>
+                        <div class="metric-item"><div class="m-label">商品动销率</div><div class="m-value" id="m7">82.1%</div></div>
+                        <div class="metric-item"><div class="m-label">退款金额</div><div class="m-value" id="m8">1,043</div></div>
+                    </div>
+                </div>
+
+                <div class="card card-flex-1">
+                    <div class="card-title">
+                        <span>近30日留存及复购趋势</span>
+                        <div class="tab-group">
+                            <button class="tab-btn active" onclick="switchTab('line', 'retention', this)">留存率</button>
+                            <button class="tab-btn" onclick="switchTab('line', 'repurchase', this)">复购率</button>
+                        </div>
+                    </div>
+                    <div id="c-line" class="chart-box"></div>
+                </div>
+            </div>
+
+            <!-- 右列 -->
+            <div class="col-side">
+                <div class="card card-flex-2">
+                    <div class="card-title">
+                        <span>热销榜单 / Hot Selling</span>
+                        <div class="tab-group">
+                            <button class="tab-btn active" onclick="switchTab('list', 'prod', this)">商品榜</button>
+                            <button class="tab-btn" onclick="switchTab('list', 'store', this)">商家榜</button>
+                        </div>
+                    </div>
+                    <div class="rank-list" id="rank-box"></div>
+                </div>
+                <div class="card card-flex-1">
+                    <div class="card-title">交易场分布 / Market Share</div>
+                    <div id="c-pie" class="chart-box"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* --- 1. 自适应缩放逻辑 (核心) --- */
+        function autoResize() {
+            const width = 1920;
+            const height = 1080;
+            const wRatio = window.innerWidth / width;
+            const hRatio = window.innerHeight / height;
+            
+            // 方案：强制拉伸填满 (Stretch) - 保证占满屏幕，不留黑边
+            // 如果希望保持比例 (Contain)，可以使用 Math.min(wRatio, hRatio)
+            document.getElementById('screen-container').style.transform = `scale(${wRatio}, ${hRatio})`;
+        }
+        window.onresize = autoResize;
+        autoResize(); // 初始化执行
+
+        /* --- 2. ECharts 初始化 --- */
+        const charts = {
+            radar: echarts.init(document.getElementById('c-radar')),
+            bar: echarts.init(document.getElementById('c-bar')),
+            gauge: echarts.init(document.getElementById('c-gauge')),
+            line: echarts.init(document.getElementById('c-line')),
+            pie: echarts.init(document.getElementById('c-pie')),
+        };
+
+        /* --- 3. 数据与逻辑 --- */
+        let gmv = 3710466031;
+        const random = (min, max) => Math.floor(Math.random() * (max - min) + min);
+        const format = num => num.toLocaleString();
+
+        // 配置生成器
+        const getRadar = () => ({
+            radar: {
+                indicator: [{name:'<18',max:100},{name:'18-30',max:100},{name:'31-40',max:100},{name:'41-50',max:100},{name:'51-60',max:100},{name:'>60',max:100}],
+                center: ['50%', '55%'], radius: '65%',
+                splitArea: { areaStyle: { color: ['rgba(255,255,255,0.1)', 'rgba(200,200,200,0.1)'] } }
+            },
+            series: [{
+                type: 'radar',
+                data: [{ value: Array(6).fill(0).map(()=>random(30,95)), name: '画像', areaStyle: {color:'rgba(124,77,255,0.3)'}, itemStyle:{color:'#7c4dff'} }]
+            }]
+        });
+
+        const getBar = () => ({
+            grid: {top:10, bottom:20, left:30, right:10},
+            xAxis: {type:'category', data:['服饰','美妆','数码','家电','食品','母婴'], axisLine:{show:false}, axisTick:{show:false}},
+            yAxis: {type:'value', splitLine:{lineStyle:{type:'dashed', color:'#eee'}}},
+            series: [{
+                type:'bar', data:Array(6).fill(0).map(()=>random(20,80)), barWidth:20,
+                itemStyle: { borderRadius:[10,10,0,0], color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'#7c4dff'},{offset:1,color:'#b388ff'}]) }
+            }]
+        });
+
+        const getGauge = () => ({
+            series: [{
+                type: 'gauge', startAngle: 180, endAngle: 0, min:0, max:100,
+                splitNumber: 5, radius: '90%', center: ['50%', '70%'],
+                itemStyle: { color: '#ff4081' }, progress: { show: true, width: 15 },
+                pointer: {show:false}, axisLine: {lineStyle:{width:15}}, axisTick:{show:false}, splitLine:{show:false}, axisLabel:{show:false},
+                detail: { valueAnimation: true, offsetCenter: [0, '-10%'], fontSize: 30, formatter: '{value}%', color:'#333' },
+                data: [{ value: random(80,99) }]
+            }]
+        });
+
+        const getLine = (type) => {
+            const color = type === 'retention' ? '#7c4dff' : '#ff4081';
+            return {
+                grid: {top:30, bottom:20, left:40, right:20},
+                xAxis: {type:'category', boundaryGap:false, data:Array.from({length:10},(_,i)=>`Day ${i+1}`)},
+                yAxis: {type:'value', splitLine:{show:false}},
+                series: [{
+                    type:'line', smooth:true, symbolSize:8,
+                    lineStyle: {width:4, color: color},
+                    areaStyle: {color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:color},{offset:1,color:'#fff'}], false), opacity:0.2},
+                    itemStyle: {color: color, borderWidth:2, borderColor:'#fff'},
+                    data: Array(10).fill(0).map(()=>random(10,50))
+                }]
+            };
+        }
+
+        const getPie = () => ({
+            tooltip: { trigger: 'item' },
+            legend: { bottom: 0, icon: 'circle' },
+            series: [{
+                type: 'pie', radius: ['40%', '65%'], center: ['50%', '45%'],
+                itemStyle: { borderRadius: 10, borderColor: '#fff', borderWidth: 2 },
+                label: { show: true, formatter: '{b}\n{d}%', fontWeight:'bold' },
+                data: [
+                    {value:random(300,500), name:'直播', itemStyle:{color:'#7c4dff'}},
+                    {value:random(200,400), name:'短视频', itemStyle:{color:'#ff4081'}},
+                    {value:random(100,300), name:'搜索', itemStyle:{color:'#ffd740'}},
+                    {value:random(50,150), name:'商城', itemStyle:{color:'#00eaff'}}
+                ]
+            }]
+        });
+
+        // 列表数据
+        const listData = [
+            {n:"Apple iPhone 15 Pro", v:192830}, {n:"SK-II 神仙水精华", v:154200},
+            {n:"Nike Air Jordan 1", v:132100}, {n:"Dyson 吹风机 HD15", v:110450},
+            {n:"三只松鼠坚果礼包", v:98200}, {n:"小米巨省电空调", v:87600},
+            {n:"Lululemon 瑜伽裤", v:76500}, {n:"Babycare 湿巾", v:65430}
+        ];
+
+        /* --- 4. 渲染函数 --- */
+        function render() {
+            // 更新 GMV
+            gmv += random(10000, 500000);
+            const gmvEl = document.getElementById('gmv-num');
+            gmvEl.innerText = format(gmv);
+            gmvEl.classList.remove('pulse-anim');
+            void gmvEl.offsetWidth; // trigger reflow
+            gmvEl.classList.add('pulse-anim');
+
+            document.getElementById('gmv-total').innerText = format(gmv * 15);
+            
+            // 更新进度条
+            const pct = (75 + Math.random() * 10).toFixed(2);
+            document.getElementById('prog-fill').style.width = pct + '%';
+            document.getElementById('prog-txt').innerText = pct + '%';
+
+            // 更新小指标
+            for(let i=1; i<=8; i++) {
+                const el = document.getElementById('m'+i);
+                if(el.innerText.includes('%')) el.innerText = (random(50,90)+Math.random()).toFixed(1)+'%';
+                else el.innerText = format(parseInt(el.innerText.replace(/,/g,'')) + random(-100, 200));
+            }
+
+            // 刷新图表
+            charts.radar.setOption(getRadar());
+            charts.bar.setOption(getBar());
+            charts.gauge.setOption(getGauge());
+            charts.pie.setOption(getPie());
+            // Line chart 更新需要保持当前的 Tab 状态，这里简单处理默认只刷数据
+            charts.line.setOption({series:[{data:Array(10).fill(0).map(()=>random(10,50))}]});
+
+            // 刷新列表
+            const box = document.getElementById('rank-box');
+            box.innerHTML = '';
+            const sorted = [...listData].sort(()=>Math.random()-0.5); // 简单乱序
+            sorted.forEach((item, i) => {
+                box.innerHTML += `
+                    <div class="rank-row" style="animation-delay:${i*0.05}s">
+                        <div class="r-idx">${i+1}</div>
+                        <div class="r-name">${item.n}</div>
+                        <div class="r-val">${format(item.v + random(0,1000))}</div>
+                    </div>`;
+            });
+        }
+
+        // Tab 切换
+        window.switchTab = (chart, type, btn) => {
+            btn.parentElement.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+            btn.classList.add('active');
+            if(chart === 'line') charts.line.setOption(getLine(type), true);
+            if(chart === 'list') render(); // 列表简单重刷
+        };
+
+        // 时钟
+        setInterval(()=>document.getElementById('clock').innerText = new Date().toLocaleString('zh-CN'), 1000);
+
+        // 启动循环
+        charts.line.setOption(getLine('retention'));
+        render();
+        setInterval(render, 3000);
+        
+    </script>
+</body>
+</html>
